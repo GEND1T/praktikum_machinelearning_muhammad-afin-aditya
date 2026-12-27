@@ -309,6 +309,16 @@ async function runDetection() {
 
   const apiKey = rfKeyInput.value.trim();
   const modelPath = rfModelInput.value.trim() || 'pill-scanner/1';
+  const hint = document.querySelector('.hint');
+
+  // Latihan 3.2: Transparansi privasi pengiriman foto
+  if (hint) {
+    if (apiKey) {
+      hint.textContent = 'Perhatian: foto dikirim ke server Roboflow untuk deteksi YOLO.';
+    } else {
+      hint.textContent = 'Foto diproses lokal di perangkat ini (CV lokal).';
+    }
+  }
 
   if (apiKey) {
     latencyText.textContent = 'Memanggil Roboflow YOLO...';
@@ -322,6 +332,9 @@ async function runDetection() {
       return;
     } catch (err) {
       latencyText.textContent = `Roboflow gagal (${err.message}), fallback CV lokal...`;
+      if (hint) {
+        hint.textContent = 'Roboflow gagal; foto diproses lokal di perangkat ini (CV lokal).';
+      }
     }
   }
 

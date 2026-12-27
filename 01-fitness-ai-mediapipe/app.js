@@ -2,6 +2,8 @@ const canvas = document.getElementById('poseCanvas');
 const ctx = canvas.getContext('2d');
 const video = document.getElementById('webcam');
 const btnReset = document.getElementById('btnReset');
+const exerciseSelect = document.getElementById('exerciseSelect');
+const exerciseTag = document.getElementById('exerciseTag');
 const statusBadge = document.getElementById('statusBadge');
 const angleValue = document.getElementById('angleValue');
 const repValue = document.getElementById('repValue');
@@ -50,28 +52,49 @@ function calcAngle(a, b, c) {
   return Math.round(deg);
 }
 
+// Latihan 1.2: fungsi sudut lutut (pinggul - lutut - pergelangan kaki)
+function sudutLutut(lm, hipI = 24, knI = 26, anI = 28) {
+  const pt = (i) => ({ x: lm[i].x * canvas.width, y: lm[i].y * canvas.height });
+  return calcAngle(pt(hipI), pt(knI), pt(anI));
+}
+
 function evaluatePosture(angle) {
+  const mode = exerciseSelect.value;
+
+  if (mode === 'squat') {
+    if (angle < 70) return { state: 'danger', text: 'Terlalu Dalam! Jaga lutut agar tidak cedera.' };
+    if (angle <= 100) return { state: 'ok', text: 'Squat Ideal — Sudut lutut pas & posisi seimbang.' };
+    return { state: 'warn', text: 'Turunkan Pinggul Lagi — Tekuk lutut hingga ≤ 100°.' };
+  }
+
+  // Latihan 1.1: batas ideal Push Up diubah dari <= 100 menjadi <= 90
   if (angle < 65) return { state: 'danger', text: 'Terlalu Rendah! Jaga bahu agar tidak cedera.' };
-  if (angle <= 100) return { state: 'ok', text: 'Push Up Ideal — Sudut siku pas & tubuh tetap lurus.' };
+  if (angle <= 90) return { state: 'ok', text: 'Push Up Ideal — Sudut siku pas & tubuh tetap lurus.' };
   return { state: 'warn', text: 'Turunkan Dada Lagi — Tekuk siku mendekati 90°.' };
 }
 
 function updateUI(rawAngle) {
-  smoothedAngle = smoothedAngle === null ? rawAngle : smoothedAngle * 0.6 + rawAngle * 0.4;
+  // Latihan 1.1: bobot smoothing diubah menjadi 0.8 / 0.2
+  smoothedAngle = smoothedAngle === null ? rawAngle : smoothedAngle * 0.8 + rawAngle * 0.2;
   const angle = Math.round(smoothedAngle);
   angleValue.textContent = `${angle}°`;
 
   const now = performance.now();
   const canCount = now - lastRepTime > 700;
 
-  if (angle >= 145) {
+  // Latihan 1.2: ambang state machine sesuai jenis latihan
+  const isSquat = exerciseSelect.value === 'squat';
+  const upThreshold = isSquat ? 160 : 145;
+  const downThreshold = isSquat ? 100 : 95;
+
+  if (angle >= upThreshold) {
     if (stage === 'down' && canCount) {
       reps += 1;
       lastRepTime = now;
       speakRep(reps);
     }
     stage = 'up';
-  } else if (angle <= 95 && stage === 'up') {
+  } else if (angle <= downThreshold && stage === 'up') {
     stage = 'down';
   }
   repValue.textContent = reps;
@@ -100,19 +123,38 @@ function validateWebcamPose(lm) {
   const side = sumVis(rightIdx) >= sumVis(leftIdx) ? rightIdx : leftIdx;
   const [shI, elI, wrI, hipI, knI, anI] = side;
 
-  if (![0, shI, elI, wrI, hipI, knI, anI].every((i) => isLandmarkVisible(lm[i]))) {
-    return {
-      valid: false,
-      reason: 'Bagian tubuh tidak terlihat lengkap atau tertutup — pastikan seluruh badan masuk kamera.'
-    };
-  }
-
   const pt = (idx) => ({ x: lm[idx].x * canvas.width, y: lm[idx].y * canvas.height });
   const shoulder = pt(shI);
   const elbow = pt(elI);
   const wrist = pt(wrI);
   const hip = pt(hipI);
   const ankle = pt(anI);
+
+  // Validasi khusus mode Squat (posisi berdiri menghadap samping)
+  if (exerciseSelect.value === 'squat') {
+    if (![shI, hipI, knI, anI].every((i) => isLandmarkVisible(lm[i]))) {
+      return {
+        valid: false,
+        reason: 'Bagian tubuh tidak terlihat lengkap — pastikan bahu hingga pergelangan kaki masuk kamera.'
+      };
+    }
+    const verticalSpan = Math.abs(lm[anI].y - lm[shI].y);
+    if (shoulder.y >= hip.y || hip.y >= ankle.y || verticalSpan < 0.3) {
+      return {
+        valid: false,
+        reason: 'Posisi bukan squat valid — berdirilah menghadap samping dengan seluruh tubuh terlihat.'
+      };
+    }
+    return { valid: true, angle: sudutLutut(lm, hipI, knI, anI) };
+  }
+
+  // Validasi default mode Push Up (posisi plank horizontal)
+  if (![0, shI, elI, wrI, hipI, knI, anI].every((i) => isLandmarkVisible(lm[i]))) {
+    return {
+      valid: false,
+      reason: 'Bagian tubuh tidak terlihat lengkap atau tertutup — pastikan seluruh badan masuk kamera.'
+    };
+  }
 
   const hipAngle = calcAngle(shoulder, hip, ankle);
   const bodyTiltDeg = (Math.atan2(Math.abs(shoulder.y - ankle.y), Math.abs(shoulder.x - ankle.x)) * 180) / Math.PI;
@@ -200,5 +242,13 @@ function resetCounter() {
 }
 
 btnReset.addEventListener('click', resetCounter);
+
+exerciseSelect.addEventListener('change', () => {
+  resetCounter();
+  exerciseTag.textContent =
+    exerciseSelect.value === 'squat'
+      ? 'Latihan: Squat (Sudut Lutut)'
+      : 'Latihan: Push Up (Sudut Siku)';
+});
 
 startWebcam();

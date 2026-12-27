@@ -22,13 +22,17 @@
     <section class="card stage-card">
       <div class="toolbar">
         <div class="btn-group">
+          <select id="exerciseSelect">
+            <option value="pushup">Push Up</option>
+            <option value="squat">Squat</option>
+          </select>
           <button id="btnReset" class="btn">Reset Hitungan</button>
         </div>
         <label class="sound-toggle">
           <input id="soundToggle" type="checkbox" checked />
           <span>Suara Hitungan</span>
         </label>
-        <span class="exercise-tag">Latihan: Push Up (Sudut Siku)</span>
+        <span id="exerciseTag" class="exercise-tag">Latihan: Push Up (Sudut Siku)</span>
       </div>
 
       <div class="canvas-wrap">

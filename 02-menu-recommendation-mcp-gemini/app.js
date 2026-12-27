@@ -1,16 +1,16 @@
-const STORAGE_KEY = 'mcp_restaurant_menu_v2';
+const STORAGE_KEY = 'mcp_restaurant_menu_v3';
 
 const DEFAULT_MENU = [
   { id: 'M1', category: 'makanan', name: 'Nasi Ayam Teriyaki Bowl', price: 42000, prepMinutes: 10, tags: ['rapat', 'cepat'], note: 'Tidak pedas, praktis dalam mangkuk, rapi saat rapat.' },
-  { id: 'M2', category: 'makanan', name: 'Croissant & Sandwich Box', price: 32000, prepMinutes: 6, tags: ['rapat', 'cepat'], note: 'Ringan, tidak berantakan, cocok untuk diskusi.' },
+  { id: 'M2', category: 'makanan', name: 'Croissant & Sandwich Box', price: 32000, prepMinutes: 6, tags: ['rapat', 'cepat', 'vegetarian'], note: 'Ringan, tidak berantakan, cocok untuk diskusi.' },
   { id: 'M3', category: 'makanan', name: 'Platter Gorengan & Kentang', price: 55000, prepMinutes: 12, tags: ['nongkrong'], note: 'Porsi sharing (untuk 3-4 orang), suasana santai.' },
-  { id: 'M4', category: 'makanan', name: 'Pizza Margherita Medium', price: 88000, prepMinutes: 18, tags: ['nongkrong'], note: 'Porsi sharing (untuk 3-4 orang), tidak pedas.' },
+  { id: 'M4', category: 'makanan', name: 'Pizza Margherita Medium', price: 88000, prepMinutes: 18, tags: ['nongkrong', 'vegetarian'], note: 'Porsi sharing (untuk 3-4 orang), tidak pedas.' },
   { id: 'M5', category: 'makanan', name: 'Salmon Donburi Premium', price: 115000, prepMinutes: 15, tags: ['rapat'], note: 'Tidak pedas, pilihan formal untuk jamuan klien.' },
   { id: 'M6', category: 'makanan', name: 'Mie Ayam Jamur Kilat', price: 28000, prepMinutes: 8, tags: ['cepat', 'nongkrong'], note: 'Hemat, tidak pedas (sambal terpisah), cepat saji.' },
-  { id: 'D1', category: 'minuman', name: 'Iced Lemon Tea', price: 15000, prepMinutes: 3, tags: ['rapat', 'nongkrong', 'cepat'], note: 'Segar dan cepat disajikan.' },
+  { id: 'D1', category: 'minuman', name: 'Iced Lemon Tea', price: 15000, prepMinutes: 3, tags: ['rapat', 'nongkrong', 'cepat', 'vegetarian'], note: 'Segar dan cepat disajikan.' },
   { id: 'D2', category: 'minuman', name: 'Hot / Iced Americano', price: 22000, prepMinutes: 4, tags: ['rapat', 'cepat'], note: 'Cocok menemani rapat atau kerja.' },
   { id: 'D3', category: 'minuman', name: 'Iced Matcha Latte', price: 28000, prepMinutes: 5, tags: ['nongkrong', 'rapat'], note: 'Manis lembut, favorit untuk santai maupun diskusi.' },
-  { id: 'D4', category: 'minuman', name: 'Air Mineral Botol', price: 8000, prepMinutes: 1, tags: ['rapat', 'nongkrong', 'cepat'], note: 'Wajib ada untuk rapat besar.' }
+  { id: 'D4', category: 'minuman', name: 'Air Mineral Botol', price: 8000, prepMinutes: 1, tags: ['rapat', 'nongkrong', 'cepat', 'vegetarian'], note: 'Wajib ada untuk rapat besar.' }
 ];
 
 const budgetInput = document.getElementById('budgetInput');
@@ -131,14 +131,21 @@ btnResetMenu.addEventListener('click', () => {
   resetCrudForm();
 });
 
-// Simulasi MCP Server Tool: membaca menu aktual dari localStorage
-function callMcpGetMenu(totalBudget) {
+// Latihan 2.2: Simulasi MCP Server Tool mendukung filter tags
+function callMcpGetMenu(totalBudget, tags = []) {
   const allMenus = loadMenus();
-  const available = allMenus.filter((m) => m.price <= totalBudget);
+  const available = allMenus.filter((m) => {
+    const withinBudget = m.price <= totalBudget;
+    const matchTags =
+      tags.length === 0 ||
+      tags.every((t) => Array.isArray(m.tags) && m.tags.includes(t));
+    return withinBudget && matchTags;
+  });
+
   return {
     tool: 'get_restaurant_menu',
     source: 'localStorage',
-    arguments: { max_budget: totalBudget },
+    arguments: { max_budget: totalBudget, tags },
     result: available
   };
 }
@@ -217,7 +224,9 @@ btnRun.addEventListener('click', async () => {
   chosenBanner.hidden = true;
   btnRun.disabled = true;
 
-  const mcpResponse = callMcpGetMenu(totalBudget);
+  // Latihan 2.2: Deteksi kata "vegetarian" pada agenda
+  const requiredTags = /vegetarian/i.test(agenda) ? ['vegetarian'] : [];
+  const mcpResponse = callMcpGetMenu(totalBudget, requiredTags);
   mcpLog.textContent = JSON.stringify(mcpResponse, null, 2);
   menuResults.innerHTML = '';
 
@@ -230,6 +239,7 @@ btnRun.addEventListener('click', async () => {
   reasoningBox.textContent = 'Menyusun paket bundling sesuai deskripsi Anda (AI gratis)...';
 
   let bundle = buildFallbackBundle(mcpResponse.result, totalBudget, agenda);
+  let catatan = ''; // Latihan 2.1: deklarasikan sebelum try
 
   try {
     const aiText = await callFreeAI(totalBudget, agenda, mcpResponse.result);
@@ -239,9 +249,19 @@ btnRun.addEventListener('click', async () => {
       const aiBundle = parsed
         .map((p) => ({ item: mcpResponse.result.find((m) => m.id === p.id), qty: Math.max(1, Number(p.qty) || 1) }))
         .filter((x) => x.item);
-      if (aiBundle.length > 0) bundle = aiBundle;
+
+      // Latihan 2.1: Validasi total harga usulan AI terhadap budget
+      if (aiBundle.length > 0) {
+        const total = aiBundle.reduce((s, x) => s + x.item.price * x.qty, 0);
+        if (total <= totalBudget) {
+          bundle = aiBundle;
+        } else {
+          catatan = `\n\nCatatan: usulan AI ${rupiah(total)} melebihi budget; dipakai paket lokal.`;
+        }
+      }
     }
-    reasoningBox.textContent = `AI Asli (Pollinations):\n${aiText.replace(/BUNDLE_JSON:[\s\S]*/i, '').trim()}`;
+    reasoningBox.textContent =
+      `AI Asli (Pollinations):\n${aiText.replace(/BUNDLE_JSON:[\s\S]*/i, '').trim()}${catatan}`;
   } catch (err) {
     reasoningBox.textContent = `Koneksi AI gratis gagal (${err.message}). Menampilkan paket bundling lokal.`;
   }
